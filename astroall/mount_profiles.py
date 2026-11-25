@@ -1,9 +1,9 @@
-"""Named OAT connections; board metadata never programs pins or motor drivers."""
+"""Named mount connections; board metadata never programs pins or motor drivers."""
 import json,uuid
 from pathlib import Path
 
-BOARDS=['Sin especificar','Mega 2560 + RAMPS 1.4','Arduino Mega 2560','MKS Gen L v1','MKS Gen L v2','MKS Gen L v2.1','ESP32 ESP32DEV','Otra placa con firmware OAT']
-DRIVERS={'OAT propio · firmware 1.13.x':'indi_astroall_oat','INDI OpenAstroTech · verificar versión':'indi_lx200_OpenAstroTech','Simulador explícito':'indi_simulator_telescope'}
+BOARDS=['Sin especificar','Mega 2560 + RAMPS 1.4','Arduino Mega 2560','MKS Gen L v1','MKS Gen L v2','MKS Gen L v2.1','ESP32 ESP32DEV','Otra placa con firmware OAT','Explore Scientific PMC-Eight · iEXOS-100']
+DRIVERS={'OAT propio · firmware 1.13.x':'indi_astroall_oat','INDI OpenAstroTech · verificar versión':'indi_lx200_OpenAstroTech','Simulador explícito':'indi_simulator_telescope','Explore Scientific iEXOS-100 · PMC-Eight':'indi_pmc8_telescope'}
 
 def path():return Path.home()/'.config/astroall/mount-profiles.json'
 def load():

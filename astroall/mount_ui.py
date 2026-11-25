@@ -72,6 +72,19 @@ def _refresh_cards(app,coords,state,sample,tracking,site_ok):
         try: note=f"{float(sample['LAT']):.3f}° N · {abs(float(sample['LON'])):.3f}° O · de la montura"
         except (TypeError,ValueError,KeyError): note='De la montura'
         set_card('site',local+' · '+place,note)
+    elif sample and sample.get('LAT') is not None and sample.get('LON') is not None:
+        # Montura sin hora propia (p. ej. PMC-Eight): la hora es la del PC y el sitio, el de la montura.
+        try:
+            from .timekeeping import clock_snapshot,load_settings
+            settings=load_settings();clock=clock_snapshot(settings)
+            tz=settings.get('timezone','America/Mexico_City')
+            place='Oaxaca' if 'Mexico_City' in tz else tz.split('/')[-1].replace('_',' ')
+            local=clock['local'][11:16]
+        except Exception:
+            local='';place='PC'
+        try: note=f"{float(sample['LAT']):.3f}° N · {abs(float(sample['LON'])):.3f}° O · de la montura"
+        except (TypeError,ValueError,KeyError): note='De la montura'
+        set_card('site',local+' · '+place if local else place,note)
     else:
         set_card('site','—','Sin lectura · usa Sincronizar GPS')
     if state is None:
@@ -114,7 +127,7 @@ def mount_page(app):
     ports=serial_ports()
     port_widget=None
     if len(ports)==1 and not cfg['port'].get(): cfg['port'].set(ports[0])
-    for label,key,choices,width in [('Perfil','driver',['indi_astroall_oat','indi_simulator_telescope','indi_lx200_OpenAstroTech'],25),('Puerto USB','port',ports,26),('Baudios','baud',['19200','9600','38400','57600','115200'],9)]:
+    for label,key,choices,width in [('Perfil','driver',['indi_astroall_oat','indi_simulator_telescope','indi_lx200_OpenAstroTech','indi_pmc8_telescope'],25),('Puerto USB','port',ports,26),('Baudios','baud',['19200','9600','38400','57600','115200'],9)]:
         col=app.frame(row,'card');col.pack(side='left',fill='x',expand=True,padx=(0,10))
         app.label(col,label,size=8,color='muted').pack(anchor='w')
         widget=ttk.Combobox(col,textvariable=cfg[key],values=choices,width=width);widget.pack(fill='x',pady=5)
@@ -123,6 +136,7 @@ def mount_page(app):
     def connect():
         value={k:v.get().strip() for k,v in cfg.items()}
         if value['driver']=='indi_simulator_telescope': value['device']='Telescope Simulator'
+        elif value['driver']=='indi_pmc8_telescope': value['device']='PMC8'
         app.hand.submit('connect',value)
         app.write('Conectando… La consulta de producto y versión ocurre en el mismo controlador que maneja el puerto.')
     def refresh():
@@ -220,6 +234,13 @@ def update(app,snapshot):
     connected=connection.get('CONNECT')=='On' and connection_prop.get('state')!='Alert'
     sample=values('OAT_SITE_TIME');sample_prop=prop('OAT_SITE_TIME')
     site_ok=bool(sample.get('UTC')) and sample_prop.get('state')=='Ok'
+    if not site_ok:
+        # Otras monturas INDI no anuncian OAT_SITE_TIME; el sitio viene de GEOGRAPHIC_COORD (longitud 0-360 este).
+        geo=values('GEOGRAPHIC_COORD')
+        try:
+            lat=float(geo.get('LATITUDE'));lon=float(geo.get('LONGITUDE'));lon=lon-360 if lon>180 else lon
+            sample={'LAT':lat,'LON':lon};site_ok=True
+        except (TypeError,ValueError,KeyError): pass
     if not connected:
         app.mount_status.set('Desconectada · selecciona el puerto y pulsa Conectar')
         app.mount_badge.set('Montura: desconectada')

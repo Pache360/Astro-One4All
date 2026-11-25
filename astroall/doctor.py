@@ -33,6 +33,7 @@ def report():
     cmdline = Path("/proc/cmdline").read_text() if Path("/proc/cmdline").exists() else ""
     mounts = Path("/proc/mounts").read_text() if Path("/proc/mounts").exists() else ""
     executables = ("indi_astroall_oat", "indiserver", "indi_lx200_OpenAstroTech", "indi_simulator_telescope",
+                   "indi_pmc8_telescope",
                    "indi_canon_ccd", "solve-field", "phd2", "gphoto2")
     warnings = []
     if platform.system() != "Linux":

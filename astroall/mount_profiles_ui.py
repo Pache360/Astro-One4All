@@ -37,10 +37,14 @@ def manager(app):
         var=tk.StringVar(value=default);values[name]=var
         widget=ttk.Combobox(line,textvariable=var,values=choices,state='normal' if name=='port' else 'readonly',width=40) if choices is not None else ttk.Entry(line,textvariable=var,width=42)
         widget.pack(side='left',fill='x',expand=True)
+    # La PMC-Eight habla por serie a 115200; la OAT, a 19200. El valor sigue el controlador elegido.
+    def _baud_for_driver(*_args):
+        values['baud'].set('115200' if DRIVERS.get(values['driver'].get())=='indi_pmc8_telescope' else '19200')
+    values['driver'].trace_add('write',_baud_for_driver)
     def add():
         try:
             driver=DRIVERS[values['driver'].get()]
-            cfg={'driver':driver,'device':'Telescope Simulator' if driver=='indi_simulator_telescope' else 'Astro One4All OAT' if driver=='indi_astroall_oat' else 'OpenAstroTech',
+            cfg={'driver':driver,'device':'Telescope Simulator' if driver=='indi_simulator_telescope' else 'Astro One4All OAT' if driver=='indi_astroall_oat' else 'PMC8' if driver=='indi_pmc8_telescope' else 'OpenAstroTech',
                  'port':values['port'].get().strip(),'baud':values['baud'].get()}
             hand=getattr(app,'hand',None)
             if app.busy or (hand and (hand.client or hand.connecting)):raise ValueError('Desconecta la montura antes de crear y activar otro perfil.')

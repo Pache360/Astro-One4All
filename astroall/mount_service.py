@@ -12,7 +12,8 @@ import stat
 from .indi import IndiClient,IndiRejected
 
 SERVER_LOCK=threading.RLock()
-MOUNT_DRIVERS=('indi_astroall_oat','indi_lx200_OpenAstroTech','indi_simulator_telescope')
+# Debian trixie instala el driver PMC-Eight como indi_pmc8_telescope (paquete indi-bin, ya en la Live).
+MOUNT_DRIVERS=('indi_astroall_oat','indi_lx200_OpenAstroTech','indi_simulator_telescope','indi_pmc8_telescope')
 CAMERA_DRIVERS=('indi_v4l2_ccd','indi_simulator_ccd')
 
 def profile_path(): return Path.home()/'.config/astroall/mount.json'
@@ -33,7 +34,7 @@ def serial_ports():
     return paths or sorted(str(x) for pattern in ('ttyACM*','ttyUSB*') for x in Path('/dev').glob(pattern))
 def fifo_path(): return Path.home()/'.cache/astroall/indi.fifo'
 def _start_server(driver):
-    if driver not in ('indi_astroall_oat','indi_lx200_OpenAstroTech','indi_simulator_telescope'): raise ValueError('Perfil no permitido.')
+    if driver not in ('indi_astroall_oat','indi_lx200_OpenAstroTech','indi_simulator_telescope','indi_pmc8_telescope'): raise ValueError('Perfil no permitido.')
     try:
         with socket.create_connection(('127.0.0.1',7624),timeout=.5): return 'Ya hay un servidor INDI en funcionamiento; se utilizará el existente.'
     except OSError: pass
@@ -113,7 +114,7 @@ class HandController:
     def __init__(self,post,status,error):
         self.post,self.status,self.error=post,status,error
         self.commands=queue.Queue(maxsize=32);self.closing=threading.Event();self.held=None
-        self.device=None;self.client=None
+        self.device=None;self.client=None;self.driver=None
         self.connecting=False
         threading.Thread(target=self.run,daemon=True).start()
     def submit(self,action,*args):
@@ -140,6 +141,12 @@ class HandController:
                         if not self.device: raise RuntimeError('No se encontró la montura de ese perfil en INDI; una cámara no puede ocupar su lugar.')
                         save_profile(dict(cfg,device=self.device))
                         self.client.connect_mount(self.device,cfg['port'],cfg['baud'])
+                        self.driver=cfg['driver']
+                        if cfg['driver']=='indi_pmc8_telescope':
+                            # El driver detecta el modelo por firmware, pero con firmware viejo adivina G11;
+                            # fijarlo a iEXOS100 evita velocidades de seguimiento equivocadas.
+                            try: self.client.switch(self.device,'MOUNT_TYPE','MOUNT_iEXOS100')
+                            except Exception as exc: self.post(lambda m=str(exc):self.error('No se pudo fijar el tipo iEXOS100 en la PMC-Eight; verifica el tipo de montura en el registro INDI: '+m))
                         sample=self.client.properties.get((self.device,'OAT_SITE_TIME'),{}).get('values',{})
                         if sample.get('MONOTONIC') and time.monotonic()-float(sample['MONOTONIC'])>110:
                             try: self.client.switch(self.device,'OAT_READ_SITE_TIME','READ')
@@ -154,8 +161,12 @@ class HandController:
                     elif action=='track': self.client.switch(self.device,'TELESCOPE_TRACK_STATE','TRACK_ON' if args[0] else 'TRACK_OFF')
                     elif action=='rate':
                         keys=list(self.client.get(self.device,'TELESCOPE_SLEW_RATE')['values']);self.client.switch(self.device,'TELESCOPE_SLEW_RATE',keys[int(args[0])])
-                    elif action=='gps_sync': self.client.switch(self.device,'OAT_GPS_SYNC','SYNC')
-                    elif action=='home': self.held=None;self.client.switch(self.device,'OAT_EXISTING_HOME','GO')
+                    elif action=='gps_sync':
+                        if self.driver!='indi_astroall_oat': self.post(lambda:self.error('Sincronizar GPS es solo para la OAT; en la PMC-Eight la hora y el sitio van por el PC.'))
+                        else: self.client.switch(self.device,'OAT_GPS_SYNC','SYNC')
+                    elif action=='home':
+                        if self.driver!='indi_astroall_oat': self.post(lambda:self.error('Home es solo para la OAT; en la PMC-Eight usa Park.'))
+                        else: self.held=None;self.client.switch(self.device,'OAT_EXISTING_HOME','GO')
                     elif action=='park': self.held=None;self.client.switch(self.device,'TELESCOPE_PARK','PARK' if args[0] else 'UNPARK')
                     elif action=='goto': self.held=None;self.client.goto_eod(self.device,*args)
                 except queue.Empty: pass

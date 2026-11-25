@@ -25,3 +25,14 @@ class OATProfilesTests(unittest.TestCase):
             cfg=profile();key=create('Sin GPS','ESP32 ESP32DEV',cfg,time_source='pc');activate(key)
             settings=load_settings();self.assertFalse(settings['clock_confirmed']);self.assertFalse(settings['use_mount_time'])
             self.assertNotIn('clock_anchor',settings)
+
+    def test_pmc8_profile_uses_115200_and_pmc8_device(self):
+        from astroall.mount_profiles import DRIVERS
+        from astroall.mount_service import MOUNT_DRIVERS
+        self.assertEqual(DRIVERS['Explore Scientific iEXOS-100 · PMC-Eight'],'indi_pmc8_telescope')
+        self.assertIn('indi_pmc8_telescope',MOUNT_DRIVERS)
+        with tempfile.TemporaryDirectory() as tmp,patch('pathlib.Path.home',return_value=Path(tmp)):
+            cfg={'driver':'indi_pmc8_telescope','device':'PMC8','port':'/dev/ttyUSB0','baud':'115200'}
+            key=create('iEXOS-100','Explore Scientific PMC-Eight · iEXOS-100',cfg,time_source='pc')
+            activate(key);self.assertEqual(profile(),cfg)
+            self.assertFalse(load_settings()['use_mount_time'])
